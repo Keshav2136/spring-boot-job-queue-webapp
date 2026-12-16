@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"><head><meta charset="UTF-8">
+<title>Job Queue</title><style>
+body{font-family:system-ui,sans-serif;max-width:960px;margin:2rem auto;padding:0 1rem;color:#1a1a1a}
+h1{margin-bottom:.2rem}.sub{color:#555;margin-top:0}
+.cards{display:flex;gap:1rem;flex-wrap:wrap;margin:1rem 0}
+.card{border:1px solid #ddd;border-radius:8px;padding:.8rem 1.2rem;min-width:110px}
+.card b{font-size:1.5rem;display:block}
+section{border:1px solid #ddd;border-radius:8px;padding:1rem;margin:1rem 0}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:.4rem;border-bottom:1px solid #eee}
+input,select,textarea{padding:.4rem;margin:.2rem .4rem .2rem 0}
+button{padding:.45rem .9rem;cursor:pointer}
+.msg{background:#e6f4ea;padding:.6rem;border-radius:6px}.err{background:#fde8e8;padding:.6rem;border-radius:6px}
+.inline{display:inline}code{background:#f3f3f3;padding:.1rem .3rem;border-radius:4px}
+</style></head><body>
+<h1>Job Queue</h1><p class="sub">Priority queue with retries, exponential backoff and a dead-letter state. REST API remains available under <code>/api</code>.</p>
+<p class="msg" th:if="${message}" th:text="${message}"></p>
+<p class="err" th:if="${error}" th:text="${error}"></p>
+<div class="cards">
+ <div class="card" th:each="s : ${statuses}"><b th:text="${stats[s.name()]}">0</b><span th:text="${s}"></span></div>
+</div>
+<section><h2>Enqueue a job</h2>
+<form method="post" th:action="@{/jobs}">
+ <select name="type"><option>echo</option><option>uppercase</option><option>fail</option></select>
+ <input name="payload" placeholder="Payload">
+ <input name="priority" type="number" value="0" title="Priority (higher runs first)">
+ <input name="maxAttempts" type="number" min="1" value="3" title="Max attempts">
+ <button type="submit">Enqueue</button></form>
+<form method="post" th:action="@{/jobs/process-next}"><button type="submit">Process next due job</button></form>
+<p>Handlers: <code>echo</code>, <code>uppercase</code>, <code>fail</code> (exercises retries/dead-letter).</p></section>
+<section><h2>Jobs</h2>
+<form method="get" th:action="@{/}"><select name="status"><option value="">All statuses</option>
+<option th:each="s : ${statuses}" th:value="${s}" th:text="${s}" th:selected="${s == status}"></option></select>
+<button>Filter</button> <a th:href="@{/}">Reset</a></form>
+<table><tr><th>ID</th><th>Type</th><th>Payload</th><th>Priority</th><th>Status</th><th>Attempts</th><th>Result / error</th><th></th></tr>
+<tr th:each="j : ${jobs}"><td th:text="${j.id()}"></td><td th:text="${j.type()}"></td>
+<td th:text="${j.payload()}"></td><td th:text="${j.priority()}"></td><td th:text="${j.status()}"></td>
+<td th:text="${j.attempts()} + '/' + ${j.maxAttempts()}"></td>
+<td th:text="${j.result() != null ? j.result() : j.lastError()}"></td>
+<td><form class="inline" method="post" th:action="@{/jobs/{id}/cancel(id=${j.id()})}"><button>Cancel</button></form></td></tr>
+<tr th:if="${#lists.isEmpty(jobs)}"><td colspan="8">No jobs. Enqueue one above.</td></tr></table></section>
+</body></html>
