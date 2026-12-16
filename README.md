@@ -1,53 +1,52 @@
-# Spring Boot Job Queue API
+# Job Queue API (Spring Boot)
 
-![Java](https://img.shields.io/badge/Java-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white) ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-6DB33F?style=for-the-badge&logo=springboot&logoColor=white)
+In-memory priority job queue with retries, exponential backoff and a
+dead-letter state. Jobs run highest-priority first, FIFO within a priority.
+A worker pulls work with `POST /api/jobs/process-next`; failed jobs become
+due again after 2s, 4s, 8s, ... and move to `DEAD` once attempts run out.
 
-A Spring Boot REST API project demonstrating a background job queue — submitting jobs through an API and processing them asynchronously instead of blocking the request thread.
+Built-in handlers (swap in real ones in `JobQueueService`):
+- `echo` - succeeds, result is the payload
+- `uppercase` - succeeds, result is the payload upper-cased
+- `fail` - always fails, to exercise retries / dead-lettering
+- anything else - fails as an unknown job type
 
-## 🛠️ Tech Stack
-- Java
-- Spring Boot
-- Maven
-- REST APIs
+## Run
+Requires Java 21 and Maven.
 
-## 📦 Project Archive
-The full source code is provided in `spring-boot-job-queue-api.zip` in this repository. Download and unzip it to explore or run the project.
-
-## 🚀 Getting Started
-
-### Prerequisites
-- JDK (use the version specified in `pom.xml`)
-- Maven, or use the Maven wrapper (`./mvnw`) if included in the archive
-
-### 1. Unzip the project
 ```bash
-unzip spring-boot-job-queue-api.zip
-cd spring-boot-job-queue-api
+mvn spring-boot:run
+# listens on http://localhost:8087
 ```
-If the extracted folder has a different name, `cd` into that folder (the one containing `pom.xml`).
 
-### 2. Run the tests
+## Endpoints
+| Method | Path | Description |
+| --- | --- | --- |
+| GET | `/healthz` | Health check and queue stats |
+| POST | `/api/jobs` | Enqueue a job (`type`, `payload`, `priority`, `maxAttempts`) |
+| GET | `/api/jobs?status=QUEUED` | List jobs, optionally filtered |
+| GET | `/api/jobs/{id}` | One job |
+| POST | `/api/jobs/process-next` | Run the next due job |
+| POST | `/api/jobs/{id}/cancel` | Cancel a queued/failed job |
+| GET | `/api/jobs/stats` | Counts per status |
+
+```bash
+curl -X POST localhost:8087/api/jobs -H 'Content-Type: application/json' \
+  -d '{"type":"uppercase","payload":"hello","priority":5}'
+curl -X POST localhost:8087/api/jobs/process-next
+```
+
+Job lifecycle: `QUEUED -> SUCCEEDED`, or `QUEUED -> FAILED -> (retry) ->
+SUCCEEDED / DEAD`, plus `CANCELLED` from queued/failed.
+
+## Tests
 ```bash
 mvn test
 ```
-Or with the Maven wrapper: `./mvnw test`
 
-### 3. Run the application
-```bash
-mvn spring-boot:run
-```
-Or with the Maven wrapper: `./mvnw spring-boot:run`
-
-### 4. Port
-The application runs on port **8080** by default:
-
-```
-http://localhost:8080
-```
-To use a different port, set `server.port` in `src/main/resources/application.properties`, for example `server.port=8081`, then restart the application.
-
-## 👤 Author
-**Keshav Sharma** — Software Engineer
-- GitHub: https://github.com/Keshav2136
-- Portfolio: https://developer.fluxiondynamic.com
-- LinkedIn: https://www.linkedin.com/in/keshav2136
+## Notes / limits
+Single-instance and in-memory: jobs vanish on restart and there is no
+background worker thread, processing is pull-based via `process-next` so the
+behaviour is deterministic to demo and test. For production, persist jobs
+(PostgreSQL with `SELECT ... FOR UPDATE SKIP LOCKED`, or Redis/SQS) and run
+scheduled workers that claim due jobs.
